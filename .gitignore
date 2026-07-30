@@ -1,0 +1,83 @@
+# ===== OS =====
+.DS_Store
+**/.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ===== IDE / Editor =====
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ===== Secrets / Environment =====
+.env
+.env.*
+!.env.example
+!**/.env.example
+**/.env
+!**/.env.example
+
+# ===== Sakana (Python auto-register) =====
+sakana/.venv/
+sakana/__pycache__/
+sakana/**/__pycache__/
+sakana/*.py[cod]
+sakana/**/*.py[cod]
+sakana/*.egg-info/
+sakana/build/
+sakana/dist/
+sakana/wheels/
+sakana/.python-version
+
+# Sensitive outputs
+sakana/cookies.txt
+sakana/mail_credentials.txt
+sakana/*.cookie
+sakana/*.cookies
+sakana/.browser_profiles/
+sakana/browser_profiles/
+sakana/*.log
+sakana/logs/
+
+# Local overrides (keep examples)
+# config.json is non-secret defaults; private values live in .env
+
+# ===== SakanaProxy (Node OpenAI proxy) =====
+sakanaproxy/node_modules/
+sakanaproxy/dist/
+sakanaproxy/coverage/
+sakanaproxy/.nyc_output/
+sakanaproxy/*.tsbuildinfo
+
+# DB with encrypted cookies
+sakanaproxy/data/
+sakanaproxy/**/*.db
+sakanaproxy/**/*.db-journal
+sakanaproxy/**/*.db-wal
+sakanaproxy/**/*.db-shm
+sakanaproxy/**/*.sqlite
+sakanaproxy/**/*.sqlite3
+
+# Logs
+sakanaproxy/*.log
+sakanaproxy/logs/
+sakanaproxy/sakanaproxy.log
+
+# Deploy local secrets (keep examples)
+sakanaproxy/deploy/.env
+sakanaproxy/deploy/.env.*
+!sakanaproxy/deploy/.env.example
+
+# ===== Generic fallbacks =====
+**/node_modules/
+**/__pycache__/
+**/.venv/
+**/dist/
+**/build/
+**/*.log
+**/*.db
+**/*.db-*
+**/cookies.txt
+**/mail_credentials.txt

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SakanaProxy コンソール</title>
+<link rel="stylesheet" href="/admin/app.css">
+</head>
+<body>
+
+<!-- ── Gate ──────────────────────────────────────────────────────────────── -->
+<div class="gate" id="gate">
+  <div class="gate__card" id="gateCard">
+    <div class="gate__fish" aria-hidden="true">
+      <svg viewBox="0 0 48 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 16 C10 6, 22 2, 36 8 L44 4 L40 16 L44 28 L36 24 C22 30, 10 26, 4 16Z"
+              fill="#c96442" opacity="0.15"/>
+        <path d="M4 16 C10 6, 22 2, 36 8 L44 4 L40 16 L44 28 L36 24 C22 30, 10 26, 4 16Z"
+              stroke="#c96442" stroke-width="1.5" fill="none"/>
+        <circle cx="30" cy="13" r="2" fill="#c96442" opacity="0.6"/>
+      </svg>
+    </div>
+    <p class="overline">SakanaProxy</p>
+    <h1 class="gate__title">管理コンソール</h1>
+    <p class="gate__lead">
+      <code>.env</code> に設定されている <code>ADMIN_TOKEN</code> を入力して続行してください。<br>
+      トークンは現在のタブの sessionStorage に保存され、タブを閉じると無効になります。
+    </p>
+    <form id="gateForm" autocomplete="off">
+      <label class="field">
+        <span class="field__label">Admin Token</span>
+        <input
+          class="input"
+          id="tokenInput"
+          type="password"
+          autocomplete="current-password"
+          spellcheck="false"
+          required
+          aria-describedby="gateError"
+          placeholder="ADMIN_TOKEN を貼り付け...">
+      </label>
+      <p class="gate__error" id="gateError" role="alert" hidden></p>
+      <button class="btn btn--brand btn--full" type="submit" id="gateSubmit">
+        <span id="gateSubmitTxt">コンソールへ</span>
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ── App ───────────────────────────────────────────────────────────────── -->
+<div class="app" id="app" hidden>
+
+  <!-- Nav -->
+  <header class="nav" id="nav">
+    <div class="nav__inner">
+      <div class="nav__brand">
+        <span class="nav__fish" aria-hidden="true">
+          <svg viewBox="0 0 24 16" fill="none" width="28" height="18">
+            <path d="M2 8C5 3,11 1,18 4L22 2L20 8L22 14L18 12C11 15,5 13,2 8Z"
+                  fill="#c96442" opacity="0.2"/>
+            <path d="M2 8C5 3,11 1,18 4L22 2L20 8L22 14L18 12C11 15,5 13,2 8Z"
+                  stroke="#c96442" stroke-width="1.2" fill="none"/>
+            <circle cx="15" cy="6.5" r="1.2" fill="#c96442" opacity="0.7"/>
+          </svg>
+        </span>
+        <span class="nav__title">SakanaProxy</span>
+        <span class="badge" id="navHealth">—</span>
+      </div>
+      <nav class="nav__links" aria-label="メインナビゲーション">
+        <a class="nav__link" href="#overview">概要</a>
+        <a class="nav__link" href="#accounts">アカウント管理</a>
+        <a class="nav__link" href="#streams">アクティブストリーム</a>
+      </nav>
+      <div class="nav__actions">
+        <span class="nav__pulse" id="pollPulse" aria-hidden="true" title="同期ステータス"></span>
+        <span class="nav__uptime" id="navUptime">—</span>
+        <button class="btn btn--sand btn--sm" id="refreshBtn" type="button">↻ 更新</button>
+        <button class="btn btn--ghost btn--sm" id="logoutBtn" type="button">ログアウト</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- Hero: システム概要 -->
+    <section class="hero" id="overview">
+      <div class="container">
+        <div class="hero__top">
+          <div class="hero__label-row">
+            <span class="dot" id="heroDot"></span>
+            <p class="overline overline--light" id="healthLabel">読み込み中</p>
+          </div>
+          <h1 class="hero__title" id="heroTitle">SakanaProxy</h1>
+          <p class="hero__sub" id="heroSub">chat.sakana.ai に接続する OpenAI 互換プロキシ</p>
+        </div>
+
+        <div class="stats" id="stats">
+          <article class="stat" id="statBoxAccounts">
+            <p class="stat__label">アカウント総数</p>
+            <p class="stat__num" id="statAccounts" data-count="0">0</p>
+            <p class="stat__sub" id="statAccountsSub">—</p>
+          </article>
+          <article class="stat" id="statBoxActive">
+            <p class="stat__label">利用可能</p>
+            <p class="stat__num" id="statActive" data-count="0">0</p>
+            <p class="stat__sub" id="statActiveSub">—</p>
+          </article>
+          <article class="stat" id="statBoxStreams">
+            <p class="stat__label">アクティブ</p>
+            <p class="stat__num" id="statStreams" data-count="0">0</p>
+            <p class="stat__sub" id="statStreamsSub">—</p>
+          </article>
+          <article class="stat" id="statBoxReqs">
+            <p class="stat__label">累計リクエスト</p>
+            <p class="stat__num" id="statRequests" data-count="0">0</p>
+            <p class="stat__sub" id="statRequestsSub">—</p>
+          </article>
+        </div>
+
+        <div class="meta-strip" id="metaStrip">
+          <span class="meta-item">
+            <span class="meta-item__k">Chat</span>
+            <span class="meta-item__v" id="metaChat">—</span>
+          </span>
+          <span class="meta-sep">·</span>
+          <span class="meta-item">
+            <span class="meta-item__k">Responses</span>
+            <span class="meta-item__v" id="metaResp">—</span>
+          </span>
+          <span class="meta-sep">·</span>
+          <span class="meta-item">
+            <span class="meta-item__k">エラー</span>
+            <span class="meta-item__v" id="metaErr">—</span>
+          </span>
+          <span class="meta-sep">·</span>
+          <span class="meta-item">
+            <span class="meta-item__k">平均レイテンシ</span>
+            <span class="meta-item__v" id="metaLatency">—</span>
+          </span>
+          <span class="meta-sep">·</span>
+          <span class="meta-item">
+            <span class="meta-item__k">デフォルトモデル</span>
+            <span class="meta-item__v" id="metaModel">—</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Accounts -->
+    <section class="section" id="accounts">
+      <div class="container">
+        <div class="section__head">
+          <div class="section__head-text">
+            <h2 class="section__title">アカウント管理</h2>
+            <p class="section__lead">
+              各アカウントは <code>sakana-chat</code> セッション Cookie に対応し、SQLite 内に暗号化されて保存されます。<br>パネルにはマスクされたフィンガープリントのみが表示されます。「Cookie の検証」をクリックすると、Sakana に即座に検証リクエストを送り、結果がカードに永続的に表示されます。
+            </p>
+          </div>
+          <button class="btn btn--brand" id="addBtn" type="button">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" style="margin-right:6px">
+              <line x1="6.5" y1="1" x2="6.5" y2="12"/>
+              <line x1="1" y1="6.5" x2="12" y2="6.5"/>
+            </svg>
+            アカウントを追加
+          </button>
+        </div>
+
+        <div class="acc-grid" id="accountList" role="list"></div>
+
+        <div class="empty" id="accountEmpty" hidden>
+          <div class="empty__icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none" width="48" height="48">
+              <circle cx="24" cy="24" r="20" stroke="#e8e6dc" stroke-width="2"/>
+              <path d="M16 24C19 18,25 15,32 18L38 15L36 24L38 33L32 30C25 33,19 30,16 24Z"
+                    stroke="#d1cfc5" stroke-width="1.5" fill="none"/>
+            </svg>
+          </div>
+          <h3 class="empty__title">アカウントがありません</h3>
+          <p class="empty__text">
+            <code>sakana-chat</code> Cookie を追加すると、プロキシのリクエスト転送が開始されます。
+          </p>
+          <button class="btn btn--brand" id="emptyAddBtn" type="button">最初のアカウントを追加</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Streams: dark section -->
+    <section class="section section--dark" id="streams">
+      <div class="container">
+        <div class="section__head">
+          <div class="section__head-text">
+            <h2 class="section__title section__title--light">アクティブストリーム</h2>
+            <p class="section__lead section__lead--light">
+              chat.sakana.ai との NDJSON ストリーム接続を維持しています。<br>「終了」をクリックすると、アップストリームの <code>stop-generating</code> エンドポイントを呼び出し、アカウントの占有を解放します。
+            </p>
+          </div>
+          <span class="stream-count-badge" id="streamCountBadge">アクティブ 0 件</span>
+        </div>
+        <div class="stream-list" id="streamList" role="list"></div>
+        <p class="stream-empty" id="streamEmpty">現在アクティブなリクエストはありません（10秒ごとに自動更新）。</p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="foot">
+    <div class="container foot__inner">
+      <p class="foot__text">SakanaProxy Admin Panel</p>
+      <p class="foot__text foot__dim" id="footMeta">—</p>
+    </div>
+  </footer>
+</div>
+
+<!-- ── Add Account Modal ─────────────────────────────────────────────────── -->
+<div class="modal" id="modal" hidden aria-modal="true" role="dialog" aria-labelledby="modalTitle">
+  <div class="modal__scrim" id="modalScrim"></div>
+  <div class="modal__panel" id="modalPanel">
+    <button class="modal__close" id="modalClose" aria-label="閉じる">✕</button>
+    <h2 class="modal__title" id="modalTitle">Sakana アカウントの追加</h2>
+    <p class="modal__lead">
+      以下の3つの貼り付け形式をサポートしています：<br>
+      ① UUID のみ &nbsp;&nbsp;<code>f52850d0-515e-445c-8b83-…</code><br>
+      ② Cookie ヘッダー全体 &nbsp;&nbsp;<code>sakana-chat=UUID; Path=/…</code><br>
+      ③ ブラウザ拡張機能からエクスポートした JSON 配列（<code>name:"sakana-chat"</code> を含む項目）
+    </p>
+    <form id="addForm" autocomplete="off">
+      <label class="field">
+        <span class="field__label">sakana-chat Cookie <span class="field__req">*</span></span>
+        <textarea
+          class="input input--area"
+          id="cookieInput"
+          rows="4"
+          required
+          spellcheck="false"
+          placeholder="Cookie の値、Cookie ヘッダー、または JSON 配列を貼り付け..."></textarea>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span class="field__label">ラベル（任意）</span>
+          <input class="input" id="labelInput" type="text"
+                 placeholder="メイン / サブ1 / ..." maxlength="64">
+        </label>
+        <label class="field">
+          <span class="field__label">メール（任意、記録用）</span>
+          <input class="input" id="emailInput" type="email"
+                 placeholder="me@example.com">
+        </label>
+      </div>
+      <div class="modal__hint" id="modalHint" hidden>
+        <span class="modal__hint-icon">✓</span>
+        <span id="modalHintTxt"></span>
+      </div>
+      <p class="modal__error" id="modalError" role="alert" hidden></p>
+      <div class="modal__actions">
+        <button class="btn btn--sand" type="button" id="modalCancel">キャンセル</button>
+        <button class="btn btn--brand" type="submit" id="modalSubmit">追加して検証</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script src="/admin/vendor/gsap.min.js"></script>
+<script src="/admin/app.js"></script>
+</body>
+</html>

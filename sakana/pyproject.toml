@@ -1,0 +1,10 @@
+[project]
+name = "sakana"
+version = "0.1.0"
+description = "Sakana AI auto-registration tool"
+requires-python = ">=3.12"
+dependencies = [
+    "DrissionPage>=4.1",
+    "curl_cffi>=0.13",
+    "cffi>=2.0",
+]

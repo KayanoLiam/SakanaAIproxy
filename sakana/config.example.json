@@ -1,0 +1,11 @@
+{
+  "cloudflare_auth_mode": "x-admin-auth",
+  "cloudflare_path_domains": "/api/domains",
+  "cloudflare_path_accounts": "/admin/new_address",
+  "cloudflare_path_token": "/api/token",
+  "cloudflare_path_messages": "/api/mails",
+  "register_count": 1,
+  "concurrent_count": 1,
+  "browser_restart_every": 10,
+  "log_level": "info"
+}
