@@ -2,7 +2,7 @@
 
 Sakana AI（[chat.sakana.ai](https://chat.sakana.ai/)）向けのアカウント自動登録ツールと、OpenAI 互換ローカルプロキシをまとめたプロジェクトです。
 
-主な対象モデル: **`sakana/namazu-v6.3`（Namazu）**
+主な対象モデル: **`sakana/namazu-v6.3`（Namazu）** / **`fugu-max`（Fugu Max）**
 
 ---
 
@@ -120,6 +120,7 @@ Hono + Node.js 製のローカル API です。Sakana Chat のセッション Co
 - **ブラウザ不要** — 認証は `sakana-chat=UUID` Cookie のみ
 - **SQLite 保存** — Cookie は AES-256-GCM で暗号化して保存
 - **Reasoning 対応** — Namazu の思考モードをサポート
+- **Fugu Max** — ウェブ版と同じ `fugu-max` オーケストレーター（ログイン済み Cookie が必要）
 - **ストリーミング** — Sakana の NDJSON を OpenAI SSE に変換
 - **ツール実行** — ローカル tool 実行（`<tool_call>` 形式）
 - **監視** — Health check、Prometheus メトリクス、Watchdog
@@ -219,12 +220,14 @@ const openai = new OpenAI({
 })
 
 const completion = await openai.chat.completions.create({
-  model: 'sakana/namazu-v6.3',
+  model: 'fugu-max', // or 'sakana/namazu-v6.3'
   messages: [{ role: 'user', content: 'Sakana AI について説明して。' }],
 })
 
 console.log(completion.choices[0].message.content)
 ```
+
+`fugu-max` はウェブ版の Fugu Max です（別名: `fugu`、`sakana/fugu-max`）。ログイン済みの `sakana-chat` Cookie が必要で、匿名セッションでは呼べません。
 
 ストリーミング:
 

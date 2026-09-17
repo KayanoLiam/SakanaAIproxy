@@ -3,7 +3,7 @@ import crypto from 'crypto'
 import { v4 as uuidv4 } from 'uuid'
 import { logger } from '../core/logger.js'
 import { metrics } from '../core/metrics.js'
-import { resolveModelId, getModelContextWindow } from '../core/model-registry.js'
+import { resolveModelId, getModelContextWindow, isThinkingModel, toUpstreamModelId } from '../core/model-registry.js'
 import { estimateTokenCount, truncateMessages } from '../utils/context-truncation.js'
 import type { OpenAIRequest, Message } from '../utils/types.js'
 import {
@@ -40,7 +40,7 @@ export async function openSakanaChatSession(body: OpenAIRequest): Promise<Sakana
     const msg = messages[i]
     let contentStr = ''
     if (Array.isArray(msg.content)) {
-      // Multimodal content — extract text parts only (sakana/namazu is not multimodal)
+      // Multimodal content — extract text parts only (image upload is not forwarded yet)
       const textParts = (msg.content as any[])
         .filter(p => p.type === 'text' && p.text)
         .map(p => p.text)
@@ -122,6 +122,8 @@ export async function openSakanaChatSession(body: OpenAIRequest): Promise<Sakana
 
   // --- Resolve model ---
   const modelId = resolveModelId(body.model)
+  const upstreamModel = toUpstreamModelId(modelId)
+  const enableThinking = isThinkingModel(modelId)
   const modelContextWindow = getModelContextWindow(modelId)
 
   const estimatedTokens = estimateTokenCount(systemPrompt + prompt, modelId)
@@ -169,13 +171,13 @@ export async function openSakanaChatSession(body: OpenAIRequest): Promise<Sakana
       continue
     }
 
-    logger.info('Chat', `Routing request to account: ${accountLabel} (${accountId})`)
+    logger.info('Chat', `Routing request to account: ${accountLabel} (${accountId}) model=${upstreamModel}`)
     markAccountInUse(accountId)
 
     let success = false
     try {
       // 1) Create conversation
-      const conv = await createConversation(account, modelId.replace('-no-thinking', ''))
+      const conv = await createConversation(account, upstreamModel, { enableThinking })
       conversationId = conv.conversationId
       const parentMessageId = conv.systemMessageId
       const generationId = uuidv4()
@@ -186,6 +188,8 @@ export async function openSakanaChatSession(body: OpenAIRequest): Promise<Sakana
         parentMessageId,
         generationId,
         timezone: 'UTC',
+        model: upstreamModel,
+        enableThinking,
       })
       stream = result.stream
       usedAccountId = accountId

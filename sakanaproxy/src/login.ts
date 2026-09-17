@@ -121,6 +121,7 @@ async function testAccountFlow(): Promise<void> {
 async function main(): Promise<void> {
   console.log('SakanaProxy — Account Manager')
   console.log(`Default model: ${process.env.SAKANA_DEFAULT_MODEL || 'sakana/namazu-v6.3'}`)
+  console.log('Available models: sakana/namazu-v6.3, fugu-max')
 
   while (true) {
     const choice = (await showMenu()).toUpperCase()

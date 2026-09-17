@@ -70,6 +70,13 @@ sakanaproxy/deploy/.env
 sakanaproxy/deploy/.env.*
 !sakanaproxy/deploy/.env.example
 
+# Wrangler local cache (account ids / oauth leftovers)
+.wrangler/
+**/.wrangler/
+
+# Accidental root lockfile from npx wrangler
+/package-lock.json
+
 # ===== Generic fallbacks =====
 **/node_modules/
 **/__pycache__/

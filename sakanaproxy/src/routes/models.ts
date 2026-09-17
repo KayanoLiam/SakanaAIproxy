@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { listRegisteredModels } from '../core/model-registry.js'
+import { findRegisteredModel, listRegisteredModels } from '../core/model-registry.js'
 import { cache } from '../cache/memory-cache.js'
 
 const app = new Hono()
@@ -19,9 +19,8 @@ app.get('/v1/models', async (c) => {
 })
 
 app.get('/v1/models/:model', async (c) => {
-  const modelId = c.req.param('model')
-  const models = listRegisteredModels()
-  const model = models.find(m => m.id === modelId)
+  const modelId = decodeURIComponent(c.req.param('model'))
+  const model = findRegisteredModel(modelId)
   if (!model) {
     return c.json({ error: 'Model not found' }, 404)
   }

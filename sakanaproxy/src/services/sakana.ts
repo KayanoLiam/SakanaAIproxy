@@ -4,6 +4,7 @@ import { config } from '../core/config.js'
 import { logger } from '../core/logger.js'
 import type { SakanaAccount } from '../core/accounts.js'
 import { buildCookieHeader } from '../core/accounts.js'
+import { isThinkingModel, toUpstreamModelId } from '../core/model-registry.js'
 
 const BASE_URL = config.sakana.baseUrl
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36'
@@ -25,6 +26,8 @@ export interface SendMessageOptions {
   timezone?: string
   isRetry?: boolean
   signal?: AbortSignal
+  model?: string
+  enableThinking?: boolean
 }
 
 export interface SakanaStreamEvent {
@@ -35,28 +38,51 @@ export interface SakanaStreamEvent {
 /**
  * Creates a new conversation on Sakana Chat.
  *
- * POST https://chat.sakana.ai/conversation
- * Body: {"model":"sakana/namazu-v6.3"}
+ * POST https://chat.sakana.ai/api/conversation
+ * Body: {"model":"fugu-max"|"sakana-namazu", enableThinking, webSearchEnabled, toneMode}
  * Returns: {"conversationId":"...","systemMessageId":"..."}
+ *
+ * Falls back to the legacy POST /conversation path if the current API 404s.
  */
 export async function createConversation(
   account: SakanaAccount,
   model: string = config.sakana.defaultModel,
+  options?: { enableThinking?: boolean; signal?: AbortSignal },
 ): Promise<CreateConversationResult> {
   const cookie = buildCookieHeader(account)
-  const response = await fetch(`${BASE_URL}/conversation`, {
-    method: 'POST',
-    headers: {
-      'Cookie': cookie,
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      'Origin': BASE_URL,
-      'Referer': `${BASE_URL}/`,
-      'User-Agent': USER_AGENT,
-    },
-    body: JSON.stringify({ model }),
-    signal: AbortSignal.timeout(config.timeouts.http),
+  const upstreamModel = toUpstreamModelId(model)
+  const enableThinking = options?.enableThinking ?? isThinkingModel(model)
+  const body = JSON.stringify({
+    model: upstreamModel,
+    enableThinking,
+    webSearchEnabled: false,
+    toneMode: 'default',
   })
+  const headers = {
+    'Cookie': cookie,
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'Origin': BASE_URL,
+    'Referer': `${BASE_URL}/`,
+    'User-Agent': USER_AGENT,
+  }
+  const signal = options?.signal ?? AbortSignal.timeout(config.timeouts.http)
+
+  let response = await fetch(`${BASE_URL}/api/conversation`, {
+    method: 'POST',
+    headers,
+    body,
+    signal,
+  })
+  if (response.status === 404 || response.status === 405) {
+    await response.arrayBuffer().catch(() => undefined)
+    response = await fetch(`${BASE_URL}/conversation`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model: upstreamModel }),
+      signal,
+    })
+  }
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
@@ -74,7 +100,7 @@ export async function createConversation(
  * Sends a message to a Sakana Chat conversation and returns a ReadableStream
  * of NDJSON events. Each event is one line of JSON terminated by \n.
  *
- * POST https://chat.sakana.ai/conversation/{id}
+ * POST https://chat.sakana.ai/api/conversation/{id}
  * Body: multipart/form-data with field "data" = JSON string
  * Returns: NDJSON stream of MessageUpdate events
  */
@@ -89,11 +115,18 @@ export async function sendMessageStream(
   const cookie = buildCookieHeader(account)
   const generationId = options.generationId || uuidv4()
   const timezone = options.timezone || 'UTC'
+  const upstreamModel = options.model ? toUpstreamModelId(options.model) : undefined
+  const enableThinking = options.enableThinking ?? (options.model ? isThinkingModel(options.model) : false)
 
   const data = {
     inputs: options.prompt,
     id: options.parentMessageId,
     is_retry: options.isRetry ?? false,
+    is_continue: false,
+    enableThinking,
+    toneMode: 'default',
+    webSearchEnabled: false,
+    model: upstreamModel,
     generationId,
     selectedMcpServerNames: [],
     selectedMcpServers: [],
@@ -110,19 +143,30 @@ export async function sendMessageStream(
     options.signal.addEventListener('abort', () => controller.abort())
   }
 
-  const response = await fetch(`${BASE_URL}/conversation/${conversationId}`, {
+  const headers = {
+    'Cookie': cookie,
+    'Content-Type': `multipart/form-data; boundary=${boundary}`,
+    'Accept': '*/*',
+    'Origin': BASE_URL,
+    'Referer': `${BASE_URL}/`,
+    'User-Agent': USER_AGENT,
+  }
+
+  let response = await fetch(`${BASE_URL}/api/conversation/${conversationId}`, {
     method: 'POST',
-    headers: {
-      'Cookie': cookie,
-      'Content-Type': `multipart/form-data; boundary=${boundary}`,
-      'Accept': '*/*',
-      'Origin': BASE_URL,
-      'Referer': `${BASE_URL}/conversation/${conversationId}`,
-      'User-Agent': USER_AGENT,
-    },
+    headers,
     body: formBody,
     signal: controller.signal,
   })
+  if (response.status === 404 || response.status === 405) {
+    await response.arrayBuffer().catch(() => undefined)
+    response = await fetch(`${BASE_URL}/conversation/${conversationId}`, {
+      method: 'POST',
+      headers,
+      body: formBody,
+      signal: controller.signal,
+    })
+  }
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
@@ -138,8 +182,8 @@ export async function sendMessageStream(
 /**
  * Stops generation for a conversation.
  *
- * POST https://chat.sakana.ai/conversation/{id}/stop-generating
- * Body: {"generationId":"...","seenContentLength":N}
+ * POST https://chat.sakana.ai/api/conversation/{id}/stop
+ * Legacy: POST /conversation/{id}/stop-generating
  */
 export async function stopGeneration(
   account: SakanaAccount,
@@ -148,20 +192,29 @@ export async function stopGeneration(
   seenContentLength: number = 0,
 ): Promise<boolean> {
   const cookie = buildCookieHeader(account)
+  const headers = {
+    'Cookie': cookie,
+    'Content-Type': 'application/json',
+    'Accept': '*/*',
+    'Origin': BASE_URL,
+    'Referer': `${BASE_URL}/`,
+    'User-Agent': USER_AGENT,
+  }
   try {
-    const response = await fetch(`${BASE_URL}/conversation/${conversationId}/stop-generating`, {
+    let response = await fetch(`${BASE_URL}/api/conversation/${conversationId}/stop`, {
       method: 'POST',
-      headers: {
-        'Cookie': cookie,
-        'Content-Type': 'application/json',
-        'Accept': '*/*',
-        'Origin': BASE_URL,
-        'Referer': `${BASE_URL}/conversation/${conversationId}`,
-        'User-Agent': USER_AGENT,
-      },
-      body: JSON.stringify({ generationId, seenContentLength }),
+      headers,
       signal: AbortSignal.timeout(config.timeouts.http),
     })
+    if (response.status === 404 || response.status === 405) {
+      await response.arrayBuffer().catch(() => undefined)
+      response = await fetch(`${BASE_URL}/conversation/${conversationId}/stop-generating`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ generationId, seenContentLength }),
+        signal: AbortSignal.timeout(config.timeouts.http),
+      })
+    }
     return response.ok
   } catch (err) {
     logger.warn('Sakana', `stopGeneration failed: ${(err as Error).message}`)
@@ -171,25 +224,34 @@ export async function stopGeneration(
 
 /**
  * Deletes a conversation.
- * DELETE https://chat.sakana.ai/conversation/{id}
+ * DELETE https://chat.sakana.ai/api/v2/conversations/{id}
  */
 export async function deleteConversation(
   account: SakanaAccount,
   conversationId: string,
 ): Promise<boolean> {
   const cookie = buildCookieHeader(account)
+  const headers = {
+    'Cookie': cookie,
+    'Accept': '*/*',
+    'Origin': BASE_URL,
+    'Referer': `${BASE_URL}/`,
+    'User-Agent': USER_AGENT,
+  }
   try {
-    const response = await fetch(`${BASE_URL}/conversation/${conversationId}`, {
+    let response = await fetch(`${BASE_URL}/api/v2/conversations/${conversationId}`, {
       method: 'DELETE',
-      headers: {
-        'Cookie': cookie,
-        'Accept': '*/*',
-        'Origin': BASE_URL,
-        'Referer': `${BASE_URL}/`,
-        'User-Agent': USER_AGENT,
-      },
+      headers,
       signal: AbortSignal.timeout(config.timeouts.http),
     })
+    if (response.status === 404 || response.status === 405) {
+      await response.arrayBuffer().catch(() => undefined)
+      response = await fetch(`${BASE_URL}/conversation/${conversationId}`, {
+        method: 'DELETE',
+        headers,
+        signal: AbortSignal.timeout(config.timeouts.http),
+      })
+    }
     return response.ok
   } catch (err) {
     logger.warn('Sakana', `deleteConversation failed: ${(err as Error).message}`)
